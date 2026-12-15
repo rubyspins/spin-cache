@@ -331,8 +331,50 @@ def catalog
   app.close
 end
 
+# NUL bytes are text and round-trip; bytes that are not valid UTF-8 are refused, so both
+# runtimes read back exactly what was written.
+def binary_values
+  db = cache_at(fresh("binary"))
+  s = store(db)
+  s.write("nul", "a\u0000b")
+  check "NUL bytes round trip", s.read("nul").bytes, [97, 0, 98]
+  check "invalid UTF-8 refused", raised { s.write("bad", "caf\xC3".dup.force_encoding("UTF-8")) }, "ArgumentError"
+  check "binary bytes refused", raised { s.write("bin", "\xFF\xFE".dup.force_encoding("BINARY")) }, "ArgumentError"
+  check "refused from a block too", raised { s.fetch("bin") { "\xFF".dup.force_encoding("BINARY") } }, "ArgumentError"
+  check "nothing stored for them", s.count, 1
+  s.write("ascii-binary", "plain".dup.force_encoding("BINARY"))
+  back = s.read("ascii-binary")
+  check "valid UTF-8 in another encoding is read back as UTF-8", [back, back.encoding.to_s], ["plain", "UTF-8"]
+  db.close
+end
+
+# A damaged file raises Spinoff::SQLiteError and is never deleted for you. Deleting it
+# with its -wal and -shm, then installing again, recovers.
+def damaged_files
+  garbage = fresh("garbage")
+  File.write(garbage, "not a database " * 100)
+  truncated = fresh("truncated")
+  db = Spinoff.sqlite(truncated, journal_mode: "delete")
+  SpinCache.install(db)
+  s = store(db)
+  300.times { |i| s.write("key#{i}", "v" * 200) }
+  db.close
+  data = File.binread(truncated)
+  File.binwrite(truncated, data[0, data.bytesize / 2])
+  [["garbage", garbage], ["truncated", truncated]].each do |name, path|
+    check "#{name} file raises", raised { cache_at(path).close }, "Spinoff::SQLiteError"
+    check "#{name} file is left alone", File.exist?(path), true
+    [path, "#{path}-wal", "#{path}-shm"].each { |f| File.delete(f) if File.exist?(f) }
+    db = cache_at(path)
+    check "#{name} file recovered by deleting it", store(db).write("k", "v"), true
+    db.close
+  end
+end
+
 install
 values
+binary_values
+damaged_files
 ttl
 namespaces
 restart

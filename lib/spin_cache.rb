@@ -11,9 +11,9 @@
 #
 # The cache is never authoritative: deleting the file at any time loses only work.
 #
-# Values are text Strings, stored as SQLite TEXT and read back byte for byte. Encode
-# anything else yourself (JSON for structures, Base64 for binary); nothing is ever
-# deserialized into Ruby objects. nil is "no value": read returns nil on a miss, and a fetch block returning nil
+# Values are valid UTF-8 Strings (NUL bytes included), stored as SQLite TEXT and read
+# back byte for byte as UTF-8. Other bytes raise ArgumentError: encode them yourself
+# (JSON for structures, Base64 for binary); nothing is ever deserialized into Ruby objects. nil is "no value": read returns nil on a miss, and a fetch block returning nil
 # stores nothing. false and other non-Strings are refused with TypeError.
 #
 # TTLs are whole milliseconds from the injected clock. An entry written at T with ttl_ms N
@@ -236,6 +236,8 @@ module SpinCache
 
     def check_value(value)
       raise TypeError, "cache values are Strings; encode #{value.class} first" unless value.is_a?(String)
+      text = value.encoding == Encoding::UTF_8 ? value : value.dup.force_encoding(Encoding::UTF_8)
+      raise ArgumentError, "cache values must be valid UTF-8; encode binary data (Base64) first" unless text.valid_encoding?
     end
   end
 end
