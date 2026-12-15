@@ -1,10 +1,22 @@
 # SpinCache
 
-An optional cache for Spinel and CRuby apps, kept in a disposable SQLite file of its
-own through spin-off (v0.8.3 or later). It is not a session store and never holds
-authoritative data: deleting the file at any time loses only work.
+A small cache in a disposable SQLite file of its own, through
+[spin-off](https://github.com/rubyspins/spinoff) 0.8.3 or later. The same code runs on
+CRuby and compiles to a native binary with [Spinel](https://github.com/matz/spinel). It
+is not a session store and never holds authoritative data: deleting the file at any time
+loses only work.
+
+**Nothing limits the file's size.** Entries leave only by expiry plus `prune`, or by
+`delete`. Give entries a TTL and prune from a timer or a job:
 
 ```ruby
+loop { break if store.prune(500) < 500 }   # e.g. every few minutes
+```
+
+## Use
+
+```ruby
+# Gemfile: gem "spin-cache"
 require "spin_cache"
 
 cache_db = Spinoff.sqlite("var/cache.sqlite3", journal_mode: "wal", synchronous: "normal",
@@ -21,8 +33,9 @@ store.count                                 # live entries; count(live: false) f
 store.stats.to_s                            # "hits=… misses=… fills=… busy=…"
 ```
 
-`examples/catalog.rb` caches a public catalog's category summary and drops it after a
-price change commits.
+[`examples/catalog.rb`](examples/catalog.rb) caches a public catalog's category summary
+and drops it after a price change commits; [`examples/catalog_app.rb`](examples/catalog_app.rb)
+runs it.
 
 ## Schema
 
@@ -37,9 +50,10 @@ app database.
 - **Namespaces** match `[a-z0-9][a-z0-9_.:-]{0,63}`. Reads, writes, deletes, prunes and
   counts only see their own namespace.
 - **Keys** are non-empty Strings up to 1024 bytes.
-- **Values** are text Strings, stored as SQLite TEXT and read back byte for byte. `""` is
-  a value (a hit). Encode anything else yourself: JSON for structures, Base64 for
-  binary. Nothing is ever deserialized into Ruby objects (no Marshal, no YAML).
+- **Values** are valid UTF-8 Strings, NUL bytes included, stored as SQLite TEXT and read
+  back byte for byte as UTF-8. `""` is a value (a hit). Other bytes raise
+  `ArgumentError`: encode them yourself, JSON for structures, Base64 for binary. Nothing
+  is ever deserialized into Ruby objects (no Marshal, no YAML).
 - **nil** means "no value". `read` returns nil on a miss. A `fetch` block returning nil
   stores nothing, so it runs again next time; to cache "not found", store a marker such
   as `"null"`. Writing nil, false or any non-String raises `TypeError`, and so does a
@@ -88,6 +102,13 @@ Cache only what is the same for every visitor, such as a public catalog page. Ne
 a per-user response (a cart, a member price, anything behind a login) under a shared
 key.
 
+## A damaged file
+
+A truncated or corrupt file raises `Spinoff::SQLiteError` (`file is not a database`,
+`database disk image is malformed`) when opened or used. SpinCache never deletes it for
+you. To recover: stop the app, delete the file with its `-wal` and `-shm`, start again
+and run `SpinCache.install`.
+
 ## Pruning
 
 `prune(limit)` deletes up to `limit` expired entries of the namespace, the oldest expiry
@@ -98,54 +119,52 @@ delete.
 ## When caching does not help
 
 From `bench.rb` (2,000 products per category, WAL, `synchronous=normal`), in
-microseconds per operation:
+microseconds per operation, with spin-off 0.8.4 on 15 December 2026. macOS is an Apple silicon
+Mac; Linux is a GitHub `ubuntu-24.04` runner.
 
-| | macOS arm64, CRuby | macOS arm64, native | Linux amd64 (emulated), CRuby | Linux amd64 (emulated), native |
+| | macOS arm64, CRuby | macOS arm64, native | Linux amd64, CRuby | Linux amd64, native |
 |---|---:|---:|---:|---:|
-| summary, direct | 3,450 | 940 | 5,440 | 1,445 |
-| summary, miss (compute + store) | 3,451 | 996 | 5,423 | 1,552 |
-| summary, hit | 4.0 | 2.6 | 6.1 | 3.0 |
-| price by id, direct | 2.0 | 2.1 | 2.8 | 1.9 |
-| price by id, hit | 4.1 | 2.6 | 6.5 | 3.5 |
+| summary, direct | 3,735 | 1,019 | 3,730 | 880 |
+| summary, miss (compute + store) | 3,774 | 1,057 | 3,806 | 907 |
+| summary, hit | 5.0 | 4.2 | 4.3 | 2.7 |
+| price by id, direct | 2.6 | 3.0 | 2.4 | 1.6 |
+| price by id, hit | 5.0 | 4.2 | 4.4 | 2.7 |
 
-A hit costs about one indexed SQLite read, roughly 3–6 µs. Caching pays off when the work
+A hit costs about one indexed SQLite read, roughly 3–5 µs. Caching pays off when the work
 costs much more than that and is read more often than it changes: the summary is
-360–890 times faster as a hit. It does not help in these cases:
+240–870 times faster as a hit. It does not help in these cases:
 
 - **Cheap work.** A primary-key lookup is already one indexed read, so a hit is slower
-  (4.1 µs against 2.0 µs on CRuby).
+  (5.0 µs against 2.6 µs on CRuby, macOS).
 - **Data that changes about as often as it is read.** Each miss adds a store to the full
-  computation, 6–7% natively.
+  computation, 3–4% natively.
 - **Per-user responses.** They don't belong in a shared cache at all.
 - **Small datasets on native builds.** The native runtime already makes the direct
-  computation 3–4 times cheaper, so the threshold for caching sits higher there.
+  computation about 4 times cheaper, so the threshold for caching sits higher there.
 
-## Checks
+## Native builds
+
+Point Spinel at the installed gems:
 
 ```sh
-SPINEL_ROOT=/path/to/spinel SPINOFF_LIB=/path/to/spinoff/lib bin/check
+lib() { ruby -e "print Gem::Specification.find_by_name('$1').full_gem_path"; }
+spinel --strict-require -I "$(lib spin-cache)/lib" -I "$(lib spin-off)/lib" app.rb -o app
 ```
 
-`bin/check` runs `check.rb` on CRuby, compiles it with `spinel --strict-require`,
-runs the binary, and diffs the two outputs; each run also asserts its own values. Then it
-runs `bench.rb` both ways and prints the timings without comparing them. Data goes to
-`build/`; on Docker Desktop, run it on the container's own disk, not a bind mount
-(cross-process SQLite locking is unreliable there).
+## Tested with
 
-`check.rb` covers:
+CRuby 3.3, 3.4 and 4.0. Native on macOS 15 arm64 and Ubuntu 24.04 amd64 with Spinel
+[`2cee0d0120`](https://github.com/rubyspins/spinel/commit/2cee0d0120746651d799d2841bee69864037b041)
+and spin-off 0.8.4.
 
-- install;
-- the value, nil, false, zero-TTL and key rules;
-- the TTL boundary;
-- fill and write replacement;
-- namespace isolation;
-- a restart;
-- two independent processes;
-- a racing fill across two processes, with a third connection writing while both compute;
-- pruning in batches;
-- a locked database (WAL writer and rollback-journal exclusive), with both `on_busy`
-  modes and a block error during busy;
-- the catalog, with invalidation after commit only.
+```sh
+SPINEL_ROOT=… SPINOFF_SRC=… bin/verify
+```
+
+`bin/verify` runs `bin/check`: every check in `check.rb` on CRuby and native, outputs
+compared byte for byte, then `bench.rb` both ways. It then installs the built gems in an
+empty `GEM_HOME` and runs the catalog from there both ways. Run it on a local disk, not a
+Docker Desktop bind mount, where cross-process SQLite locking doesn't work.
 
 ## Limits
 
@@ -155,4 +174,9 @@ runs `bench.rb` both ways and prints the timings without comparing them. Data go
 - No stampede protection beyond "first fill wins". Racers all compute; only one result
   is kept.
 - Needs spin-off 0.8.3 natively. Before it, a write refused as busy could leave the
-  connection locked out of writing after the lock was gone (shogi-dojo/spinoff#16).
+  connection locked out of writing after the lock was gone
+  ([spinoff#16](https://github.com/rubyspins/spinoff/pull/16)).
+
+## Licence
+
+MIT
