@@ -27,6 +27,7 @@
 # guarded: an error raised by a fetch block always reaches the caller, and nothing is
 # stored for it.
 require "spinoff"
+require_relative "spin_cache/version"
 
 module SpinCache
   TABLE = "spin_cache"
