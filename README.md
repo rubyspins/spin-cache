@@ -155,7 +155,7 @@ spinel --strict-require -I "$(lib spin-cache)/lib" -I "$(lib spin-off)/lib" app.
 
 CRuby 3.3, 3.4 and 4.0. Native on macOS 15 arm64 and Ubuntu 24.04 amd64 with Spinel
 [`2cee0d0120`](https://github.com/rubyspins/spinel/commit/2cee0d0120746651d799d2841bee69864037b041)
-and spin-off 0.8.4.
+and spin-off 0.9.0.
 
 ```sh
 SPINEL_ROOT=… SPINOFF_SRC=… bin/verify
