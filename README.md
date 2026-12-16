@@ -177,6 +177,8 @@ Docker Desktop bind mount, where cross-process SQLite locking doesn't work.
   connection locked out of writing after the lock was gone
   ([spinoff#16](https://github.com/rubyspins/spinoff/pull/16)).
 
+`rdoc --server` previews the API reference at http://localhost:4000 (RDoc 8.1 or later). The released one is at https://rubyspins.org/api/spin-cache/.
+
 ## Licence
 
 MIT
