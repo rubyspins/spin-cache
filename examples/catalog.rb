@@ -89,6 +89,10 @@ class Catalog
 end
 
 class CachedCatalog
+  # Spinel infers @ttl as untyped without this, which --strict-rbs refuses where it
+  # reaches Store#fetch's Integer ttl_ms. CRuby ignores the comment.
+  # @rbs @ttl: Integer
+
   def initialize(catalog, store, ttl_ms)
     @catalog = catalog
     @store = store
