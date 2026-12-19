@@ -1,0 +1,96 @@
+# Public signatures of SpinCache, written by hand. They describe what the code does, not
+# what we would like it to do: Spinel builds with `--rbs sig` trust them and emit native
+# code from them, so a wrong signature here is a wrong program there. Change them with
+# the code, and run `rbs -I sig validate` and bin/check (which builds with them).
+#
+# spin-off ships no signatures yet, so the database is described by the few methods
+# SpinCache calls on it (a Spinoff::Database has them). Spinel leaves interface-typed
+# slots to its own inference.
+module SpinCache
+  VERSION: String
+
+  TABLE: String
+  SCHEMA_VERSION: Integer
+  NAMESPACE: Regexp
+  MAX_KEY_BYTES: Integer
+
+  # What SpinCache needs from a database connection.
+  interface _Database
+    def transaction: (?immediate: bool) { () -> untyped } -> untyped
+    def run: (String sql) -> nil
+    def single_value: (String sql, Array[untyped] binds) -> untyped
+    def write: (String sql, Array[untyped] binds) -> Integer
+  end
+
+  # A clock in whole milliseconds; SystemClock and ManualClock are two.
+  interface _Clock
+    def now_ms: () -> Integer
+  end
+
+  class Error < StandardError
+  end
+
+  # Creates the tables when missing; raises Error for a newer schema.
+  def self.install: (_Database db) -> nil
+
+  class SystemClock
+    def now_ms: () -> Integer
+  end
+
+  class ManualClock
+    def initialize: (Integer now_ms) -> void
+    def now_ms: () -> Integer
+    def advance: (Integer ms) -> Integer
+  end
+
+  class Stats
+    attr_reader hits: Integer
+    attr_reader misses: Integer
+    attr_reader fills: Integer
+    attr_reader busy: Integer
+
+    def initialize: () -> void
+    def hit!: () -> Integer
+    def miss!: () -> Integer
+    def fill!: () -> Integer
+    def busy!: () -> Integer
+    def to_s: () -> String
+  end
+
+  # One namespace of the cache on one connection.
+  #
+  # Arguments are still checked at run time: a key that is not a non-empty String of at
+  # most MAX_KEY_BYTES raises ArgumentError, a value that is not a String raises
+  # TypeError, invalid UTF-8 and a negative ttl_ms raise ArgumentError. A busy database is
+  # a miss (nil, false or 0) with on_busy: :miss and raises Spinoff::DatabaseBusy with
+  # on_busy: :raise.
+  class Store
+    attr_reader namespace: String
+    attr_reader clock: _Clock
+    attr_reader stats: Stats
+
+    # on_busy is :miss or :raise (others raise ArgumentError). It is typed Symbol, not
+    # :miss | :raise, because Spinel maps a union of Symbol literals to a boxed value and
+    # would lose the Symbol it infers without a signature.
+    def initialize: (_Database db, String namespace, ?clock: _Clock, ?on_busy: Symbol) -> void
+
+    # The value, or nil when missing, expired or busy.
+    def read: (String key) -> String?
+
+    # true when stored; false for ttl_ms: 0 or a busy cache.
+    def write: (String key, String value, ?ttl_ms: Integer?) -> bool
+
+    # The cached value, or the block's result after storing it. A block returning nil
+    # stores nothing and fetch returns nil.
+    def fetch: (String key, ?ttl_ms: Integer?) { () -> String? } -> String?
+
+    # true when an entry was removed.
+    def delete: (String key) -> bool
+
+    # How many expired entries were deleted, at most limit.
+    def prune: (?Integer limit) -> Integer
+
+    # Live entries, or expired ones with live: false.
+    def count: (?live: bool) -> Integer
+  end
+end

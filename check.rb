@@ -69,8 +69,13 @@ def values
   check "empty string is a hit", s.read("empty"), ""
   check "missing key is nil", s.read("absent"), nil
   check "write nil refused", raised { s.write("k", nil) }, "TypeError"
-  check "write false refused", raised { s.write("k", false) }, "TypeError"
-  check "write Integer refused", raised { s.write("k", 12) }, "TypeError"
+  # false and 12 come out of a mixed Array, so their type is known only at run time. Written
+  # as literals they are refused at compile time by a Spinel build with sig/ (bin/check
+  # makes one), since the signature says value is a String; the run-time check is what
+  # this tests.
+  not_strings = [false, 12, "unused"]
+  check "write false refused", raised { s.write("k", not_strings[0]) }, "TypeError"
+  check "write Integer refused", raised { s.write("k", not_strings[1]) }, "TypeError"
   check "negative ttl refused", raised { s.write("k", "v", ttl_ms: -1) }, "ArgumentError"
   check "empty key refused", raised { s.read("") }, "ArgumentError"
   check "long key refused", raised { s.read("k" * 1025) }, "ArgumentError"

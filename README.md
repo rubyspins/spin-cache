@@ -151,6 +151,33 @@ lib() { ruby -e "print Gem::Specification.find_by_name('$1').full_gem_path"; }
 spinel --strict-require -I "$(lib spin-cache)/lib" -I "$(lib spin-off)/lib" app.rb -o app
 ```
 
+## Type signatures
+
+The gem ships RBS signatures for its public API in `sig/spin_cache.rbs`: `SpinCache.install`,
+`Store`, `Stats` and the two clocks. Editors and type checkers that read RBS pick them up
+from the installed gem, and `rbs -I sig validate` checks them.
+
+Spinel can take them too (`--rbs`). It trusts a signature and emits native code from it,
+so `--strict-rbs` is worth passing with it: it refuses a build where the code contradicts
+or silently drops a signature.
+
+```sh
+spinel --strict-require --rbs "$(lib spin-cache)/sig" --strict-rbs \
+  -I "$(lib spin-cache)/lib" -I "$(lib spin-off)/lib" app.rb -o app
+```
+
+Two things change with `--rbs`:
+
+- A call that passes a statically wrong type, such as `store.write("k", 12)`, is a compile
+  error instead of a `TypeError` at run time. Values whose type is known only at run time
+  still reach SpinCache's own checks and raise as on CRuby.
+- Some slots that Spinel boxed are now typed (keys and values as Strings, for one), but
+  on the bundled benchmark the seeded build runs within noise of the unseeded one.
+
+The database is typed by the methods SpinCache calls on it (`SpinCache::_Database`), and a
+clock by `now_ms` (`SpinCache::_Clock`), since spin-off ships no signatures yet. Keep
+`sig/` in step with the code: a wrong signature is a wrong native program.
+
 ## Tested with
 
 CRuby 3.3, 3.4 and 4.0. Native on macOS 15 arm64 and Ubuntu 24.04 amd64 with Spinel
@@ -161,9 +188,11 @@ and spin-off 0.9.0.
 SPINEL_ROOT=… SPINOFF_SRC=… bin/verify
 ```
 
-`bin/verify` runs `bin/check`: every check in `check.rb` on CRuby and native, outputs
-compared byte for byte, then `bench.rb` both ways. It then installs the built gems in an
-empty `GEM_HOME` and runs the catalog from there both ways. Run it on a local disk, not a
+`bin/verify` runs `bin/check`: every check in `check.rb` on CRuby and natively twice,
+without signatures and with `sig/` (`--strict-rbs`, built with `-DSP_RBS_CHECK`), outputs
+compared byte for byte, then `bench.rb` all three ways. It then installs the built gems in
+an empty `GEM_HOME`, checks the gem ships `sig/`, and runs the catalog from there on CRuby
+and natively, without signatures and with the gem's own. Run it on a local disk, not a
 Docker Desktop bind mount, where cross-process SQLite locking doesn't work.
 
 ## Limits

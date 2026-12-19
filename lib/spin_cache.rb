@@ -181,16 +181,19 @@ module SpinCache
     # short transaction. Returns how many; call again until it returns less than limit.
     def prune(limit = 500)
       raise ArgumentError, "limit must be a positive Integer" unless limit.is_a?(Integer) && limit > 0
-      guarded(0) do
-        @db.write(PRUNE_SQL, [@namespace, @clock.now_ms, limit])
+      removed = 0
+      guarded(false) do
+        removed = @db.write(PRUNE_SQL, [@namespace, @clock.now_ms, limit])
+        true
       end
+      removed
     end
 
     # Live and expired entries in this namespace, for operators.
     def count(live: true)
       sql = live ? "SELECT count(*) FROM spin_cache WHERE namespace = ? AND (expires_at IS NULL OR expires_at > ?)" :
                    "SELECT count(*) FROM spin_cache WHERE namespace = ? AND expires_at <= ?"
-      @db.single_value(sql, [@namespace, @clock.now_ms])
+      @db.single_value(sql, [@namespace, @clock.now_ms]).to_i
     end
 
     UPSERT_SQL = "INSERT INTO spin_cache (namespace, key, value, expires_at, written_at) VALUES (?, ?, ?, ?, ?) " \

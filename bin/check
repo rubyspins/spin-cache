@@ -1,7 +1,14 @@
 #!/bin/sh
-# Runs check.rb on CRuby, compiles the same file with Spinel, runs the binary and diffs
-# the two outputs. Each run must also pass its own assertions. Then runs bench.rb both
-# ways (timings differ by machine, so they are printed, not compared).
+# Runs check.rb on CRuby, compiles the same file with Spinel twice and diffs each binary's
+# output against CRuby's. Each run must also pass its own assertions.
+#
+#   native: no signatures at all (--no-inline-rbs), Spinel's own inference.
+#   rbs:    seeded with sig/ (--rbs sig), refused at compile time if the code contradicts
+#           a signature or drops one (--strict-rbs), and built with -DSP_RBS_CHECK, so a
+#           value that reaches a seeded slot with another type aborts the run.
+#
+# Then runs bench.rb on CRuby and as both native builds (timings differ by machine, so
+# they are printed, not compared).
 #
 #   SPINEL_ROOT=/path/to/spinel SPINOFF_LIB=/path/to/spinoff/lib bin/check
 #
@@ -20,35 +27,43 @@ status=0
 ruby -I lib -I "$SPINOFF_LIB" check.rb build/data-ruby > build/check-ruby.txt 2>&1 || status=1
 echo "ruby:   $(tail -n 1 build/check-ruby.txt)"
 
-build() { # name source
-  if "$SPINEL_ROOT/bin/spinel" --strict-require -I lib -I examples -I "$SPINOFF_LIB" "$2" -o "build/$1-native" \
-       > "build/$1-native.build.log" 2>&1; then
-    grep -i 'refus' "build/$1-native.build.log" || echo "$1: built, no refusals"
+build() { # name source spinel-flags...
+  name=$1
+  src=$2
+  shift 2
+  if "$SPINEL_ROOT/bin/spinel" --strict-require "$@" -I lib -I examples -I "$SPINOFF_LIB" "$src" -o "build/$name" \
+       > "build/$name.build.log" 2>&1; then
+    grep -i 'refus' "build/$name.build.log" || echo "$name: built, no refusals"
   else
-    echo "$1: build failed (build/$1-native.build.log)"
-    tail -n 5 "build/$1-native.build.log"
+    echo "$name: build failed (build/$name.build.log)"
+    tail -n 5 "build/$name.build.log"
     return 1
   fi
 }
 
-if build check check.rb; then
-  build/check-native build/data-native > build/check-native.txt 2>&1 || status=1
-  echo "native: $(tail -n 1 build/check-native.txt)"
-  if diff build/check-ruby.txt build/check-native.txt > build/check.diff; then
-    echo "parity: outputs identical ($(($(wc -l < build/check-ruby.txt) + 0)) lines)"
+for kind in native rbs; do
+  if [ "$kind" = native ]; then
+    build check-native check.rb --no-inline-rbs || { status=1; continue; }
   else
-    echo "parity: outputs differ (build/check.diff)"
+    build check-rbs check.rb --rbs sig --strict-rbs "--cc=${CC:-cc} -DSP_RBS_CHECK" || { status=1; continue; }
+  fi
+  "build/check-$kind" "build/data-$kind" > "build/check-$kind.txt" 2>&1 || status=1
+  echo "$kind: $(tail -n 1 "build/check-$kind.txt")"
+  if diff build/check-ruby.txt "build/check-$kind.txt" > "build/check-$kind.diff"; then
+    echo "parity ($kind): outputs identical ($(($(wc -l < build/check-ruby.txt) + 0)) lines)"
+  else
+    echo "parity ($kind): outputs differ (build/check-$kind.diff)"
     status=1
   fi
-else
-  status=1
-fi
+done
 
 echo "bench (ruby):"
 ruby -I lib -I "$SPINOFF_LIB" bench.rb build/bench-ruby | sed 's/^/  /' || status=1
-if build bench bench.rb; then
-  echo "bench (native):"
-  build/bench-native build/bench-native-data | sed 's/^/  /' || status=1
+if build bench-native bench.rb --no-inline-rbs && build bench-rbs bench.rb --rbs sig --strict-rbs; then
+  for kind in native rbs; do
+    echo "bench ($kind):"
+    "build/bench-$kind" "build/bench-$kind-data" | sed 's/^/  /' || status=1
+  done
 else
   status=1
 fi

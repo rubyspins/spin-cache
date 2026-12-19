@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- RBS signatures for the public API in `sig/spin_cache.rbs`, shipped in the gem. CI
+  validates them with `rbs`, and `bin/check` also builds the checks with them under
+  Spinel's `--strict-rbs` and `-DSP_RBS_CHECK`, compared with CRuby byte for byte.
+- `Store#count` and `Store#prune` always return an Integer to native code too, so a
+  signed build keeps them unboxed. Their results are unchanged.
+
 ## 0.1.0 (2026-12-16)
 
 First release, extracted from the Ruby Spins prototype. Changes from the prototype:
