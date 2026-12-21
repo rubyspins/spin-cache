@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-21)
 
 - RBS signatures for the public API in `sig/spin_cache.rbs`, shipped in the gem. CI
   validates them with `rbs`, and `bin/check` also builds the checks with them under
