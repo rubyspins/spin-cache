@@ -15,7 +15,7 @@ concurrency:
 permissions:
   contents: read
 env:
-  SPINEL_REV: 855c5f019647f09c7ef45c47a0dd4535e5b09670
+  SPINEL_REV: 955e161b4b8b7ddd0b366c81505caae6a6588631 # 2026.12.22.1
   SPINOFF_REF: v0.9.0
 jobs:
   test:
@@ -59,7 +59,7 @@ jobs:
           key: spinel-${{ matrix.os }}-${{ env.SPINEL_REV }}
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          git clone --filter=blob:none https://github.com/rubyspins/spinel.git "$SPINEL_ROOT"
+          git clone --filter=blob:none https://github.com/matz/spinel.git "$SPINEL_ROOT"
           git -C "$SPINEL_ROOT" checkout --detach "$SPINEL_REV"
           make -C "$SPINEL_ROOT" deps
           make -C "$SPINEL_ROOT" -j4
