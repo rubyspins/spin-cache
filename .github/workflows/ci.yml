@@ -2,8 +2,8 @@
 # native: bin/verify on arm64 and amd64: bin/check (CRuby against native builds without
 #         signatures and with sig/ under --strict-rbs and SP_RBS_CHECK, byte for byte),
 #         then the built gems installed in an empty GEM_HOME and the examples run from
-#         there on both runtimes, then bench.rb. Spinel is the revision Road pins, built
-#         once per image.
+#         there on both runtimes, then bench.rb. Spinel is what
+#         .spinel-version names.
 name: CI
 on:
   pull_request:
@@ -15,7 +15,6 @@ concurrency:
 permissions:
   contents: read
 env:
-  SPINEL_REV: 955e161b4b8b7ddd0b366c81505caae6a6588631 # 2026.12.22.1
   SPINOFF_REF: v0.9.0
 jobs:
   test:
@@ -42,7 +41,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       LANG: en_US.UTF-8
-      SPINEL_ROOT: ${{ github.workspace }}/.spinel # actions/cache refuses paths with ..
       SPINOFF_SRC: ${{ github.workspace }}/../spinoff
     steps:
       - uses: actions/checkout@v6
@@ -52,24 +50,13 @@ jobs:
         with:
           ruby-version: "4.0"
       - run: gem install --no-document sqlite3
-      - id: cache
-        uses: actions/cache@v6
+      - uses: rubyspins/spinel-check@main # reads .spinel-version
         with:
-          path: ${{ env.SPINEL_ROOT }}
-          key: spinel-${{ matrix.os }}-${{ env.SPINEL_REV }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          git clone --filter=blob:none https://github.com/matz/spinel.git "$SPINEL_ROOT"
-          git -C "$SPINEL_ROOT" checkout --detach "$SPINEL_REV"
-          make -C "$SPINEL_ROOT" deps
-          make -C "$SPINEL_ROOT" -j4
+          checkout: true
+          command: ""
       - name: Use Clang on pull requests # it compiles faster; main keeps GCC
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
         run: sudo ln -sf "$(command -v clang)" /usr/local/bin/cc
-      - name: Check compiler revision
-        run: |
-          test "$(git -C "$SPINEL_ROOT" rev-parse HEAD)" = "$SPINEL_REV"
-          "$SPINEL_ROOT/bin/spinel" --version | grep -F "${SPINEL_REV:0:8}"
       - run: |
           git clone --depth 1 --branch "$SPINOFF_REF" https://github.com/rubyspins/spinoff.git "$SPINOFF_SRC"
       - run: bin/verify
