@@ -11,7 +11,7 @@
 require "spinoff"
 
 class Catalog
-  CATEGORIES = ["tea", "teaware", "sweets", "books", "incense", "paper"].freeze
+  CATEGORIES = %w[tea teaware sweets books incense paper].freeze
   attr_reader :db
 
   def initialize(db) = @db = db
@@ -39,7 +39,7 @@ class Catalog
           price = 300 + seed % 9_700
           stock = (seed / 7) % 40
           db.write("INSERT INTO products (category, name, price_cents, stock) VALUES (?, ?, ?, ?)",
-                   [category, "#{category} #{i + 1}", price, stock])
+            [category, "#{category} #{i + 1}", price, stock])
         end
       end
     end
@@ -50,9 +50,7 @@ class Catalog
   # One price: a primary-key lookup, cheaper than any cache read.
   def price(id) = @db.single_value("SELECT price_cents FROM products WHERE id = ?", [id])
 
-  def update_price(id, cents)
-    @db.write("UPDATE products SET price_cents = ? WHERE id = ?", [cents, id])
-  end
+  def update_price(id, cents) = @db.write("UPDATE products SET price_cents = ? WHERE id = ?", [cents, id])
 
   # The category page's summary as JSON text: counts, price statistics with tax, a price
   # histogram and the five cheapest products in stock. Reads every product of the category.
@@ -69,6 +67,7 @@ class Catalog
       end
     end
     return "{\"category\":\"#{category}\",\"count\":0}" if prices.empty?
+
     bands = Array.new(10, 0)
     total = 0
     prices.each do |p|
@@ -109,6 +108,7 @@ class CachedCatalog
     @catalog.db.transaction(immediate: true) do
       category = @catalog.category_of(id)
       raise ArgumentError, "no product #{id}" if category.nil?
+
       @catalog.update_price(id, cents)
     end
     @store.delete("summary/#{category}")

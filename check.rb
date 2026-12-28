@@ -12,7 +12,7 @@ $failures = 0
 def check(label, actual, expected)
   ok = actual == expected
   $failures += 1 unless ok
-  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual.inspect}#{ok ? "" : " (expected #{expected.inspect})"}"
+  puts "#{ok ? "ok  " : "FAIL"} #{label}: #{actual.inspect}#{" (expected #{expected.inspect})" unless ok}"
 end
 
 # The class of the error the block raises, or "none".
@@ -33,9 +33,7 @@ def fresh(name)
   path
 end
 
-def connect(path, busy = 2000)
-  Spinoff.sqlite(path, journal_mode: "wal", synchronous: "normal", busy_timeout: busy)
-end
+def connect(path, busy = 2000) = Spinoff.sqlite(path, journal_mode: "wal", synchronous: "normal", busy_timeout: busy)
 
 def cache_at(path)
   db = connect(path)
@@ -43,9 +41,7 @@ def cache_at(path)
   db
 end
 
-def store(db, ns = "catalog", now = START, on_busy: :miss)
-  SpinCache::Store.new(db, ns, clock: SpinCache::ManualClock.new(now), on_busy: on_busy)
-end
+def store(db, ns = "catalog", now = START, on_busy: :miss) = SpinCache::Store.new(db, ns, clock: SpinCache::ManualClock.new(now), on_busy:)
 
 def install
   path = fresh("install")
@@ -82,10 +78,20 @@ def values
   check "bad namespace refused", raised { store(db, "Catalog") }, "ArgumentError"
   check "zero ttl write stores nothing", [s.write("zero", "v", ttl_ms: 0), s.read("zero")], [false, nil]
   calls = 0
-  2.times { s.fetch("zero", ttl_ms: 0) { calls += 1; "v#{calls}" } }
+  2.times do
+    s.fetch("zero", ttl_ms: 0) do
+      calls += 1
+      "v#{calls}"
+    end
+  end
   check "zero ttl fetch computes every time", [calls, s.read("zero")], [2, nil]
   calls = 0
-  2.times { s.fetch("none") { calls += 1; nil } }
+  2.times do
+    s.fetch("none") do
+      calls += 1
+      nil
+    end
+  end
   check "nil from a block is not stored", [calls, s.count], [2, 3]
   check "false from a block refused", raised { s.fetch("f") { false } }, "TypeError"
   check "block error reaches the caller", raised { s.fetch("boom") { raise ArgumentError, "upstream" } }, "ArgumentError"
@@ -196,7 +202,7 @@ def racing_fill
   results_r, results_w = IO.pipe
   gos = []
   pids = []
-  ["a", "b"].each do |name|
+  %w[a b].each do |name|
     go_r, go_w = IO.pipe
     gos << go_w
     pids << fork do
@@ -243,6 +249,7 @@ def read_until(io, stop)
   loop do
     char = io.read(1)
     break if char.nil?
+
     text += char
     break if char == stop
   end
@@ -349,7 +356,7 @@ def binary_values
   check "nothing stored for them", s.count, 1
   s.write("ascii-binary", "plain".dup.force_encoding("BINARY"))
   back = s.read("ascii-binary")
-  check "valid UTF-8 in another encoding is read back as UTF-8", [back, back.encoding.to_s], ["plain", "UTF-8"]
+  check "valid UTF-8 in another encoding is read back as UTF-8", [back, back.encoding.to_s], %w[plain UTF-8]
   db.close
 end
 

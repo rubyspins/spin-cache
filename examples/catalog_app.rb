@@ -7,7 +7,7 @@ require_relative "catalog"
 
 dir = ARGV.fetch(0)
 Dir.mkdir(dir) unless Dir.exist?(dir)
-["app", "cache"].each do |name|
+%w[app cache].each do |name|
   path = "#{dir}/#{name}.sqlite3"
   [path, "#{path}-wal", "#{path}-shm"].each { |f| File.delete(f) if File.exist?(f) }
 end
@@ -18,7 +18,7 @@ cache_db = Spinoff.sqlite("#{dir}/cache.sqlite3", journal_mode: "wal", synchrono
 SpinCache.install(cache_db)
 
 clock = SpinCache::ManualClock.new(1_800_000_000_000)
-store = SpinCache::Store.new(cache_db, "catalog", clock: clock)
+store = SpinCache::Store.new(cache_db, "catalog", clock:)
 cached = CachedCatalog.new(Catalog.new(app_db), store, 300_000)
 
 first = cached.summary("tea")

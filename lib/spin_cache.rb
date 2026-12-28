@@ -103,6 +103,7 @@ module SpinCache
     def initialize(db, namespace, clock: SystemClock.new, on_busy: :miss)
       raise ArgumentError, "namespace must match #{NAMESPACE.source}" unless namespace.is_a?(String) && NAMESPACE.match?(namespace)
       raise ArgumentError, "on_busy must be :miss or :raise" unless on_busy == :miss || on_busy == :raise
+
       @db = db
       @namespace = namespace
       @clock = clock
@@ -134,6 +135,7 @@ module SpinCache
       check_value(value)
       expires = expiry(ttl_ms)
       return false if expires == 0
+
       guarded(false) do
         @db.write(UPSERT_SQL, [@namespace, key, value, expires == -1 ? nil : expires, @clock.now_ms])
         true
@@ -152,10 +154,13 @@ module SpinCache
       expires = expiry(ttl_ms)
       cached = read(key)
       return cached unless cached.nil?
+
       value = yield
       return nil if value.nil?
+
       check_value(value)
       return value if expires == 0
+
       stored = nil
       guarded(false) do
         @db.transaction(immediate: true) do
@@ -181,6 +186,7 @@ module SpinCache
     # short transaction. Returns how many; call again until it returns less than limit.
     def prune(limit = 500)
       raise ArgumentError, "limit must be a positive Integer" unless limit.is_a?(Integer) && limit > 0
+
       removed = 0
       guarded(false) do
         removed = @db.write(PRUNE_SQL, [@namespace, @clock.now_ms, limit])
@@ -191,8 +197,11 @@ module SpinCache
 
     # Live and expired entries in this namespace, for operators.
     def count(live: true)
-      sql = live ? "SELECT count(*) FROM spin_cache WHERE namespace = ? AND (expires_at IS NULL OR expires_at > ?)" :
-                   "SELECT count(*) FROM spin_cache WHERE namespace = ? AND expires_at <= ?"
+      sql = if live
+              "SELECT count(*) FROM spin_cache WHERE namespace = ? AND (expires_at IS NULL OR expires_at > ?)"
+            else
+              "SELECT count(*) FROM spin_cache WHERE namespace = ? AND expires_at <= ?"
+            end
       @db.single_value(sql, [@namespace, @clock.now_ms]).to_i
     end
 
@@ -221,6 +230,7 @@ module SpinCache
     rescue Spinoff::DatabaseBusy => e
       @stats.busy!
       raise e if @raise_busy
+
       fallback
     end
 
@@ -229,6 +239,7 @@ module SpinCache
       return -1 if ttl_ms.nil?
       raise ArgumentError, "ttl_ms must be nil or an Integer >= 0" unless ttl_ms.is_a?(Integer) && ttl_ms >= 0
       return 0 if ttl_ms == 0
+
       @clock.now_ms + ttl_ms
     end
 
@@ -239,6 +250,7 @@ module SpinCache
 
     def check_value(value)
       raise TypeError, "cache values are Strings; encode #{value.class} first" unless value.is_a?(String)
+
       text = value.encoding == Encoding::UTF_8 ? value : value.dup.force_encoding(Encoding::UTF_8)
       raise ArgumentError, "cache values must be valid UTF-8; encode binary data (Base64) first" unless text.valid_encoding?
     end
