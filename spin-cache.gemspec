@@ -9,8 +9,9 @@ Gem::Specification.new do |s|
   s.authors = ["SpinCache contributors"]
   s.license = "MIT"
   s.homepage = "https://github.com/rubyspins/spin-cache"
-  s.metadata = {"changelog_uri" => "https://github.com/rubyspins/spin-cache/blob/main/CHANGELOG.md",
-                "source_code_uri" => "https://github.com/rubyspins/spin-cache"}
+  s.metadata = { "changelog_uri" => "https://github.com/rubyspins/spin-cache/blob/main/CHANGELOG.md",
+                "source_code_uri" => "https://github.com/rubyspins/spin-cache",
+"rubygems_mfa_required" => "true" }
   s.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + ["spin_cache.rb", "spin-cache.rb", "README.md", "LICENSE", "CHANGELOG.md"]
   s.required_ruby_version = ">= 3.3"
   # 0.8.3 fixed a native connection left locked out of writing after a busy write.
