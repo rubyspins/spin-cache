@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 (2026-12-28)
+
+- The code is formatted with [spin-lint](https://github.com/rubyspins/spin-lint). The gem's behavior does not change.
+
 ## 0.1.2 (2026-12-25)
 
 - Checked with [Spinel 2026.12.22.1](https://github.com/matz/spinel/releases/tag/2026.12.22.1), the official
