@@ -33,20 +33,6 @@ Naming/MethodParameterName:
     - 'check.rb'
     - 'lib/spin_cache.rb'
 
-# This cop supports unsafe autocorrection (--autocorrect-all).
-# Configuration parameters: EnforcedStyle.
-# SupportedStyles: always, always_true, never
-Style/FrozenStringLiteralComment:
-  Exclude:
-    - 'bench.rb'
-    - 'bin/verify'
-    - 'check.rb'
-    - 'examples/catalog.rb'
-    - 'examples/catalog_app.rb'
-    - 'lib/spin_cache.rb'
-    - 'lib/spin_cache/version.rb'
-    - 'spin-cache.gemspec'
-
 # Configuration parameters: AllowedVariables.
 Style/GlobalVars:
   Exclude:

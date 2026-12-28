@@ -14,6 +14,7 @@
 #
 # SPINOFF_LIB is the lib directory of a spin-off checkout at v0.8.3 or later.
 set -eu
+export RUBYOPT="--enable-frozen-string-literal ${RUBYOPT:-}" # as Spinel does
 cd "$(dirname "$0")/.."
 : "${SPINEL_ROOT:?set SPINEL_ROOT to a built Spinel checkout}"
 : "${SPINOFF_LIB:?set SPINOFF_LIB to the lib directory of spin-off v0.8.3 or later}"
