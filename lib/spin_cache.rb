@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # SpinCache: an optional cache in a disposable SQLite file of its own, through spin-off
 # (>= 0.8.3). Runs on CRuby and as a Spinel native binary.
 #
