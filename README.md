@@ -180,7 +180,7 @@ clock by `now_ms` (`SpinCache::_Clock`), since spin-off ships no signatures yet.
 
 ## Tested with
 
-CRuby 3.3, 3.4, 4.0 and 4.1. Native on macOS 15 arm64 and Ubuntu 24.04 amd64 with
+CRuby 3.4, 4.0 and 4.1. Native on macOS 15 arm64 and Ubuntu 24.04 amd64 with
 [Spinel 2026.12.22.1](https://github.com/matz/spinel/releases/tag/2026.12.22.1) and spin-off 0.9.0.
 
 ```sh
